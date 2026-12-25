@@ -108,8 +108,61 @@ def link(text):
     return re.sub(r"\[\[(\w+)(?:\|([^\]]+))?\]\]", sub, text)
 
 
+def paras(b, n=62):
+    """glossary body -> short paragraphs: blank line = break; any paragraph over n words is cut at a sentence end"""
+    out = []
+    for blk in b.split("\n\n"):
+        sents = re.split(r"(?<=[.;?])\s+(?=[A-Z\[])", blk.strip()); cur = ""
+        for x in sents:
+            if cur and len((cur + " " + x).split()) > n:
+                out.append(cur); cur = x
+            else:
+                cur = (cur + " " + x).strip()
+        if cur:
+            out.append(cur)
+    return "".join(f"<p>{link(p)}</p>" for p in out)
+
+
+def chunk_table(t, n=4):
+    """split one wide table into several short ones (header repeated), so no single table is a wall"""
+    rows = re.findall(r"<tr>.*?</tr>", t, flags=re.S)
+    return "".join("<table>" + rows[0] + "".join(rows[i:i + n]) + "</table>" for i in range(1, len(rows), n))
+
+
+SHORT = {"API": "api", "SVD": "svd", "IDF": "tfidf", "CPU": "cpu", "SHA": "sha", "MLP": "mlp", "TSV": "tsv", "MIT": "licences", "CC0": "licences",
+         "SKEMPI": "skempi", "IC50": "ic50", "SRC": "gene_symbol", "LCK": "gene_symbol", "HIT": "cdhit", "CXSMILES": "cxsmiles", "BLOSUM62": "blosum",
+         "LLR": "llr", "NNLS": "nnls", "ECFP4": "ecfp", "DTI": "dti"}
+SK = re.compile(r"\b(" + "|".join(sorted(SHORT, key=len, reverse=True)) + r")\b")
+
+
+def autolink(h):
+    """wrap each spelled-out short form in a button that opens its card (first use per block); never inside links, headings, code, scripts, selects"""
+    parts = re.split(r"(<[^>]+>)", h); skip = 0; done = set(); own = None; out = []
+    for p in parts:
+        if p.startswith("<"):
+            m = re.match(r"<(/?)(a|summary|h[1-4]|script|style|select|option|button|title|code)\b", p)
+            if m:
+                skip += -1 if m.group(1) else 1; skip = max(skip, 0)
+            if re.match(r"<(p|td|li|div|details|section|tr)\b", p):
+                done = set()
+            g = re.match(r'<section class="card" id="t-(\w+)"', p)
+            if g:
+                own = g.group(1)
+            out.append(p); continue
+        if skip or not p.strip():
+            out.append(p); continue
+        def sub(m):
+            w = m.group(1); k = SHORT[w]
+            if k == own or k in done:
+                return w
+            done.add(k)
+            return f'<a class="t" href="#t-{k}" data-t="{k}">{w}</a>'
+        out.append(SK.sub(sub, p))
+    return "".join(out)
+
+
 VIEWS = {k: fill(v) for k, v in VIEWS_TPL.items()}
-glossary = "".join(f'<section class="card" id="t-{k}"><h3>{t}</h3><p>{link(b)}</p></section>' for k, (t, b) in sorted(T.items()))
+glossary = "".join(f'<section class="card" id="t-{k}"><h3>{t}</h3>{paras(b)}</section>' for k, (t, b) in sorted(T.items()))
 hyp_html = "".join(f'<details class="card"><summary>{i+1}. {t}</summary><p><b>Synthesis trail.</b> {link(s)}</p><p><b>Test.</b> {tst}</p><p><b>Why not tried.</b> {why}</p></details>' for i, (t, s, tst, why) in enumerate(HYP))
 views_html = "".join(f'<div class="view" id="v-{k}" hidden>{v}</div>' for k, v in VIEWS.items())
 
@@ -129,7 +182,7 @@ def oof_table(model="stack_nnls"):
             r = r.iloc[0]; f = lambda a, b, c, n=99: "n/a" if (pd.isna(a) or n < 10) else f"{a:+.2f} [{b:+.2f}, {c:+.2f}]"
             lo, hi = (r.wf_fam_lo, r.wf_fam_hi) if sch in ("cold_family", "cold_both", "cold_both_strict") else (r.wf_lo, r.wf_hi)
             h += f"<tr><td>{ds} / {sch}</td><td><b>{f(r.spearman_within_fold, lo, hi)}</b></td><td>{f(r.spearman_pooled_oof, r.lo, r.hi)}</td><td>{f(r.pc_wf, r.pc_wf_lo, r.pc_wf_hi, r.n_cmp_wf)}</td><td>{f(r.pp_wf, r.pp_wf_lo, r.pp_wf_hi, r.n_prot_wf)}</td><td>{int(r.n_pairs)}</td></tr>"
-    return h + "</table>"
+    return chunk_table(h + "</table>", 7)
 
 
 def diag_table():
@@ -142,7 +195,7 @@ def diag_table():
                 continue
             r = r.iloc[0]
             h += f"<tr><td>{ds} / {sch}</td><td>{int(r.n0)}-{int(r.n1)}</td><td>{r.t:.2f}</td><td>{r.t7:.0%}</td><td>{r.i:.2f}</td><td>{r.i4:.0%}</td><td>{r.im:.2f}</td></tr>"
-    return h + "</table>"
+    return chunk_table(h + "</table>", 7)
 
 
 vt = ("<table><tr><th>compound view</th>" + "".join(f"<th>{c}</th>" for c in piv.columns) + "</tr>"
@@ -154,51 +207,69 @@ page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <nav><a href="#top">Overview</a><a href="#guess">Guess first</a><a href="#explore">Explore</a><a href="#scan">Alanine scan</a><a href="#analyses">Extra analyses</a><a href="#data">Where the data is</a><a href="#ai">AI hypotheses</a><a href="#terms">Terms</a></nav>
 <header id="top"><div class="mut">Built from public data only. Not affiliated with or endorsed by any employer; no proprietary data or code is included. Last updated {UPDATED}.</div>
 <h1>Filling in drug-protein binding data, and how far to trust it</h1>
-<p class="mut"><b>Why:</b> only a sliver of all molecule-protein pairs was ever measured, and computing is cheaper than experiments, so models that see across protein and chemical space should fill the gaps. <b>Question:</b> how well, when the molecule and/or the protein is new? <b>Hidden curriculum:</b> the split you evaluate on decides the answer; a random split mostly measures memorised averages. <b>Where the data is:</b> the table below (public sources, each with its licence).</p>
+<div class="card hero"><div class="big">{g('davis','random','stack_nnls'):.2f} &rarr; {g('davis','cold_both','stack_nnls'):.2f}</div><p>Rank accuracy ([[spearman]]) on Davis kinase data: a random hole vs a new compound <i>and</i> a new protein.</p></div>
+<details class="card"><summary>Why, the question, the hidden curriculum, where the data is</summary>
+<p><b>Why.</b> Only a sliver of all molecule-protein pairs was ever measured, and computing is cheaper than experiments, so models that see across protein and chemical space should fill the gaps.</p>
+<p><b>Question.</b> How well, when the molecule and/or the protein is new?</p>
+<p><b>Hidden curriculum.</b> The split you evaluate on decides the answer; a random split mostly measures memorised averages.</p>
+<p><b>Where the data is.</b> The table <a href="#data">below</a> (public sources, each with its licence).</p></details>
 <div class="tabs"><button data-v="generalist">Generalist</button><button data-v="scientist">Scientist</button><button data-v="engineer">Engineer</button></div></header>
 <main>
 <div class="card">{views_html}</div>
-<div class="row"><div class="card"><div class="big">{g('davis','random','stack_nnls'):.2f} &rarr; {g('davis','cold_both','stack_nnls'):.2f}</div>Davis rank accuracy ([[spearman]]) of the stacked model: random hole vs new compound <i>and</i> new protein</div>
+<div class="row"><div class="card"><div class="big">{len(datasets)} sources</div>[[davis]], [[kiba]], [[chembl]], [[bindingdb]] &middot; {S.model.nunique()} models &middot; 7 split regimes</div>
 <div class="card warn"><div class="big">{F['demb']:.2f}</div>[[alascan|Alanine-scan]] embedding shift as a pocket-residue detector ([[auroc]]; 0.5 = chance): it fails. Zero-shot [[llr]]: {F['llr']:.2f}</div>
-<div class="card"><div class="big">{len(datasets)} sources</div>[[davis]], [[kiba]], [[chembl]], [[bindingdb]] &middot; {S.model.nunique()} models &middot; 7 split regimes</div></div>
+</div>
 
 <h2 id="guess">Guess first</h2><div class="card warn">{fill(PUZZLE_TPL)}<p><b>Your guess:</b> does the protein embedding move <i>more</i> or <i>less</i> when a pocket residue is deleted than when any other residue is?</p>
 <details><summary>Reveal what happened</summary>{fill(REVEAL_TPL)}</details></div>
 
 <h2 id="explore">Explore: accuracy by split regime</h2><div class="card">
 <select id="ds">{''.join(f'<option>{d}</option>' for d in datasets)}</select><select id="met"><option value="spearman">Spearman rho (higher better, 95% CI)</option><option value="auroc">AUROC</option><option value="rmse">RMSE (lower better)</option></select>
-<div id="bars" class="chart"></div><div id="barinfo" class="mut" aria-live="polite"></div><p class="mut">Bars: baselines ([[additive]] means, chemistry-only, protein-only), chemistry x [[aac|composition]], chemistry x [[esm]] 35M, and the [[stack]]. Folds x repeats: Davis and BindingDB 10, KIBA and ChEMBL 5 (reduced grid, 1 repeat). Bars are pair-weighted means over folds (equal to within-fold Spearman) and the axis includes negative values. The white line is the 95% cluster-bootstrap interval, drawn only for the three stored models (additive means, ECFP x ESM-35M, stack), and for the family splits it resamples whole protein families; bars without a line are exploratory (no cluster interval). Training-set and seed variance are not included. Source: results/tables/summary.csv. Hover a bar for its value.</p></div>
-<div class="card"><b>What the bars say.</b> (1) The averages-only baseline is not trivial: at random Davis it reaches {F['add_rnd']:.2f}. (2) Chemistry and sequence both add information in most cells. (3) The stack beats the best single learner by {F['sp_rnd']} at random and {F['sp']} at cold-both on Davis (pooled out-of-fold difference, cluster-bootstrap 95% CI, protein-level; an interval that includes 0 is no evidence of a gain). (4) A larger protein model is not clearly better: ESM-150M minus 8M on Davis cold-both is {F['big_small']}, and ESM-35M minus plain composition on cold-family is {F['esm_aac']} ([[aac]]).</div>
-<details class="card" open><summary>Headline table: within-fold score (primary), pooled score, per-compound and per-protein ranking (stacked model)</summary>{oof_table()}<p class="mut">[[within_fold|Within-fold]] ranks each fold's test pairs only against the same fold model's predictions (primary, because each fold model has its own offset); pooled ranks every test pair together and can read lower (ChEMBL no-close-relative: 0.14 vs 0.00). Intervals: two-way [[cluster_bootstrap]] over compounds and proteins (repeat 0); for cold_family, cold_both and cold_both_strict whole identity families are resampled, which is wider (BindingDB no-close-relative pooled: [0.00, 0.28] instead of [0.07, 0.28]). [[per_group_spearman|Per-compound]] answers "which kinases will my compound hit?"; per-protein answers "which compounds will hit my kinase?". Davis no-close-relative: the pooled {F['cf_stack']:.2f} is matched by the additive-means baseline ({F['cf_add']:.2f}; the protein is unseen so only compound averages remain); the per-compound number inside each fold (rank kinases with no close relative in training for one compound) is {F['cf_pc']}, i.e. indistinguishable from chance.</p></details>
-<details class="card" open><summary>How cold is "cold"? Nearest-neighbour similarity of every test fold</summary>{diag_table()}<p class="mut">For each test compound the highest Tanimoto similarity ([[chemotype]]) to any training compound; for each test protein the highest sequence identity ([[family_split]]) to any training protein. [[nn_similarity|Why this matters]]: the plain cold-protein and cold-both splits keep close paralogs in training (most Davis test proteins have a relative above 40% identity); the family and strict splits do not. Source: results/tables/split_diagnostics.csv.</p></details>
-<details class="card"><summary>Figures per dataset</summary>{''.join(f'<img src="figures/splits_{d}.png" alt="splits {d}">' for d in datasets)}</details>
+<div id="bars" class="chart"></div><div id="barinfo" class="mut" aria-live="polite"></div><p class="mut">Bars: baselines ([[additive]] means, chemistry-only, protein-only), chemistry x [[aac|composition]], chemistry x [[esm]] 35M, and the [[stack]]. Hover or tap a bar for its value.</p>
+<details><summary>How to read the chart (folds, bars, intervals)</summary>
+<p>Folds x repeats: Davis and BindingDB 10, KIBA and ChEMBL 5 (reduced grid, 1 repeat). Bars are pair-weighted means over folds (equal to within-fold Spearman) and the axis includes negative values.</p>
+<p>The white line is the 95% cluster-bootstrap interval, drawn only for the three stored models (additive means, ECFP x ESM-35M, stack). For the family splits it resamples whole protein families.</p>
+<p>Bars without a line are exploratory (no cluster interval). Training-set and seed variance are not included. Source: results/tables/summary.csv.</p></details></div>
+<div class="card"><h3>What the bars say</h3><ul>
+<li>The averages-only baseline is not trivial: at random Davis it reaches {F['add_rnd']:.2f}.</li>
+<li>Chemistry and sequence both add information in most cells.</li>
+<li>The stack beats the best single learner by {F['sp_rnd']} at random and {F['sp']} at cold-both on Davis (pooled out-of-fold difference, cluster-bootstrap 95% CI, protein-level; an interval that includes 0 is no evidence of a gain).</li>
+<li>A larger protein model is not clearly better: ESM-150M minus 8M on Davis cold-both is {F['big_small']}, and ESM-35M minus plain composition on cold-family is {F['esm_aac']} ([[aac]]).</li></ul></div>
+<details class="card"><summary>Headline table: within-fold score (primary), pooled score, per-compound and per-protein ranking (stacked model)</summary>{oof_table()}<p class="mut">[[within_fold|Within-fold]] ranks each fold's test pairs only against the same fold model's predictions (primary, because each fold model has its own offset); pooled ranks every test pair together and can read lower (ChEMBL no-close-relative: 0.14 vs 0.00).</p>
+<p class="mut">Intervals: two-way [[cluster_bootstrap]] over compounds and proteins (repeat 0); for cold_family, cold_both and cold_both_strict whole identity families are resampled, which is wider (BindingDB no-close-relative pooled: [0.00, 0.28] instead of [0.07, 0.28]).</p>
+<p class="mut">[[per_group_spearman|Per-compound]] answers "which kinases will my compound hit?"; per-protein answers "which compounds will hit my kinase?".</p>
+<p class="mut">Davis no-close-relative: the pooled {F['cf_stack']:.2f} is matched by the additive-means baseline ({F['cf_add']:.2f}; the protein is unseen so only compound averages remain). The per-compound number inside each fold (rank kinases with no close relative in training for one compound) is {F['cf_pc']}, i.e. indistinguishable from chance.</p></details>
+<details class="card"><summary>How cold is "cold"? Nearest-neighbour similarity of every test fold</summary>{diag_table()}<p class="mut">For each test compound the highest Tanimoto similarity ([[chemotype]]) to any training compound; for each test protein the highest sequence identity ([[family_split]]) to any training protein. [[nn_similarity|Why this matters]]: the plain cold-protein and cold-both splits keep close paralogs in training (most Davis test proteins have a relative above 40% identity); the family and strict splits do not. Source: results/tables/split_diagnostics.csv.</p></details>
+<details class="card"><summary>Figures per dataset</summary>{''.join(f'<img src="figures/splits_{d}.png" alt="Accuracy by split regime, {d}">' for d in datasets)}</details>
 
 <h2 id="scan">Alanine scan: what the embedding says about each kinase</h2><div class="card">
 <select id="kin">{''.join(f'<option>{k}</option>' for k in sorted(scan))}</select><select id="scs"><option value="d_emb">embedding shift (d_emb)</option><option value="d_aff">predicted-affinity shift (d_aff)</option><option value="llr">zero-shot LLR</option></select>
 <div id="track"></div><p id="trackinfo" class="mut"></p>
 <p class="mut">Each point is one residue of the construct. Red dots are residues UniProt annotates as ATP-binding or active site. See [[atp_site]], [[residue_prior]], [[llr]].</p>
 <img src="figures/alascan_auroc.png" alt="alanine scan AUROC"></div>
-<div class="card"><b>Davis point-mutant check ({F['n_mut']} mutants of {F['n_gene']} genes, {F['n_pairs']} usable pairs).</b> See [[mutant_check]]. Spearman between predicted and measured pKd shift: {F['mut_sp']:.2f}. Sign agreement where the measured shift exceeds 0.5: {F['mut_sign']:.2f}. Per-mutant mean |shift| rank correlation: {F['mut_pm']:.2f} (19 mutants, not significant). Predicted shifts are tiny ({F['mean_pred']:.3f} pKd against {F['mean_exp']:.2f} measured) because [[meanpool|mean pooling]] barely moves under one substitution. Verdict: no usable signal from this scan, on this check.<img src="figures/mutants.png" alt="mutants"></div>
+<div class="card"><h3>Davis point-mutant check</h3><p>{F['n_mut']} mutants of {F['n_gene']} genes, {F['n_pairs']} usable pairs. See [[mutant_check]].</p>
+<ul><li>Spearman between predicted and measured pKd shift: <b>{F['mut_sp']:.2f}</b>.</li><li>Sign agreement where the measured shift exceeds 0.5: {F['mut_sign']:.2f}.</li><li>Per-mutant mean |shift| rank correlation: {F['mut_pm']:.2f} (19 mutants, not significant).</li></ul>
+<p>Predicted shifts are tiny ({F['mean_pred']:.3f} pKd against {F['mean_exp']:.2f} measured) because [[meanpool|mean pooling]] barely moves under one substitution. Verdict: no usable signal from this scan, on this check.</p><img src="figures/mutants.png" alt="Davis point mutants: predicted against measured affinity shift"></div>
 
 <h2 id="analyses">Analyses nobody asked for</h2>
-<details class="card" open><summary>Does the compound view that wins depend on how cold the pair is? (Davis, mean over protein views)</summary>{vt}</details>
+<details class="card"><summary>Does the compound view that wins depend on how cold the pair is? (Davis, mean over protein views)</summary>{vt}</details>
 <details class="card"><summary>Davis random split: identical twins (compound, same sequence) between train and test</summary><p>{F['twin']:.0%} of random-split test pairs have a twin in training, because the Davis mirror stores one wild-type sequence under every mutant name. Stacked pooled Spearman {F['tw_all']:.3f} with twins, {F['tw_no']:.3f} without. Source: results/tables/oof_davis_random_dedup.csv.</p></details>
-<details class="card"><summary>Assumption ledger: what each headline number depends on</summary>{fill(ASSUME_TPL)}</details>
+<details class="card"><summary>Assumption ledger: what each headline number depends on</summary>{chunk_table(fill(ASSUME_TPL), 3)}</details>
 
-<h2 id="data">Where the data is (and where we looked)</h2><div class="card">{PLACES}</div>
+<h2 id="data">Where the data is (and where we looked)</h2><div class="card">{chunk_table(PLACES, 3)}</div>
 <h2 id="ai">AI-generated hypotheses (not facts; nothing here is cited as established)</h2>
 <p class="mut">Everything above is computed or cited. This section is model-generated: each card shows which real pieces it joins, a test, and why it has probably not been done.</p><div class="ai">{hyp_html}</div>
 <h2 id="terms">Terms (every term above opens one of these)</h2>{glossary}
-<p class="mut">Code and docs: <code>README.md</code>, <code>docs/FINDINGS.md</code>, <code>docs/LITERATURE.md</code> (read-method tags: existence of papers checked; none read in full).</p></main>
-<div id="pop"></div><script>{JS.replace('__DATA__', json.dumps(D)).replace('__TERMS__', json.dumps({k: [t, link(b)] for k, (t, b) in T.items()}))}</script></body></html>"""
+<p class="mut">Code and docs are in the repository: the readme, the findings document and the literature document in the docs folder (read-method tags: existence of papers checked; none read in full).</p></main>
+<div id="pop"></div><script>{JS.replace('__DATA__', json.dumps(D)).replace('__TERMS__', json.dumps({k: [t, link(b).replace("\n\n", " ")] for k, (t, b) in T.items()}))}</script></body></html>"""
 page = re.sub(r"(<table.*?</table>)", r'<div class="tw">\1</div>', page, flags=re.S)
-page = link(page)
+page = autolink(link(page))
 (OUT / "index.html").write_text(page, encoding="utf-8")
 
 # ---- crawler
 refs = {k: set(re.findall(r"\[\[(\w+)", b)) for k, (t, b) in T.items()}
 bad = [(k, m) for k, rs in refs.items() for m in rs if m not in T]
-prose = page.replace(glossary, "")
+prose = page.split('<h2 id="terms">')[0]
 reach = set(re.findall(r'href="#t-(\w+)"', prose)); fr = list(reach)
 while fr:
     k = fr.pop()
@@ -206,5 +277,5 @@ while fr:
         if r in T and r not in reach:
             reach.add(r); fr.append(r)
 unreach = [k for k in T if k not in reach]; dead = [k for k in T if not refs[k]]
-print(f"terms={len(T)} unresolved={len(bad)} unreachable={len(unreach)} dead_end={len(dead)} {dead}")
+print(f"terms={len(T)} unresolved={len(bad)} unreachable={len(unreach)} dead_end={len(dead)} {dead} {unreach}")
 sys.exit(0 if not (bad or unreach or dead) else 1)
