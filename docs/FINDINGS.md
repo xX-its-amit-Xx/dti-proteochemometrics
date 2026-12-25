@@ -9,7 +9,8 @@ Method details: [METHODS.md](METHODS.md).
 * The old `cold_family` split was broken: on Davis one cluster held 409 of 442 kinases, so its "family" numbers (0.462 / 0.352 / 0.266 / 0.192 for
   Davis / KIBA / ChEMBL / BindingDB) were an unweighted mean of one giant fold and four tiny outlier folds. It is replaced by a split on real
   sequence identity (no protein in a held-out family exceeds 0.35-0.41 identity to any training protein). New values are in section 1.
-* Headline intervals are now **cluster-bootstrap intervals on the pooled out-of-fold score** (resampling compounds and proteins), which are
+* **Second correction (round 2):** the headline is now the **within-fold** Spearman (pooling across folds mixed fold offsets: ChEMBL no-close-relative 0.002 pooled vs 0.140 within-fold); the 'ranking is below chance per compound' wording (Davis -0.08) was a pooling artefact and is replaced by 'indistinguishable from chance' (+0.03, within-fold); family splits now carry whole-family bootstrap intervals; 'new family' is reworded 'no close relative (<40% identity)'.
+* Headline intervals are cluster-bootstrap intervals (resampling compounds and proteins; whole families on the family splits) (resampling compounds and proteins), which are
   much wider than the earlier fold-level bootstrap. The fold-level intervals remain only where no per-pair predictions are stored, and are
   labelled exploratory.
 * Added: a similarity-based compound split, a family x chemotype split, per-fold nearest-neighbour similarity, per-protein and per-compound
@@ -18,19 +19,37 @@ Method details: [METHODS.md](METHODS.md).
   ChEMBL-imported rows (licence), so its numbers were recomputed.
 
 ## 1. The split you pick decides the answer (headline)
-Pooled out-of-fold Spearman of the stacked model, [95% cluster-bootstrap CI] (repeat 0; Davis 30,056 pairs; folds are pooled so big folds
-count more):
+**Primary statistic: within-fold Spearman** of the stacked model (Spearman inside each cross-validation fold, averaged by pair count; repeat 0).
+Each fold's model has its own offset, so pooling all folds into one ranking adds between-fold calibration noise to the score; the pooled value is
+shown beside it as the secondary number. Intervals are 95% cluster bootstraps (compounds and proteins resampled); for the three splits built from
+whole protein families (no-close-relative, cold both, cold both strict) the interval resamples **whole identity families**, which is wider because
+proteins inside a family are not independent. Intervals ignore training-set and seed variance (one repeat; ranks are not recomputed inside
+bootstrap replicates, a standard approximation). Davis 30,056 pairs; Davis includes 75 mutant entries that carry the wild-type sequence and are
+resampled as extra proteins.
 
-| Dataset | random | cold compound (scaffold) | cold compound (similarity) | cold protein (gene) | **cold family (identity)** | cold both (scaffold x gene) | **cold both strict (chemotype x family)** |
+| Dataset | random | cold compound (scaffold) | cold compound (similarity) | cold protein (gene) | **no close relative, <40% identity** | cold both (scaffold x gene) | **cold both strict (chemotype x no close relative)** |
 |---|---|---|---|---|---|---|---|
-| Davis | 0.675 [0.64, 0.71] | 0.385 [0.30, 0.45] | 0.307 [0.23, 0.39] | 0.581 [0.53, 0.63] | 0.411 [0.33, 0.49] | 0.279 [0.18, 0.37] | **0.081 [-0.03, 0.19]** |
-| KIBA (800 compounds) | 0.782 [0.76, 0.80] | 0.684 [0.65, 0.72] | 0.650 [0.62, 0.69] | 0.487 [0.44, 0.53] | 0.386 [0.34, 0.43] | 0.369 [0.30, 0.42] | **0.157 [0.08, 0.23]** |
-| ChEMBL 37 (211 proteins) | 0.784 [0.76, 0.80] | 0.683 [0.65, 0.70] | 0.580 [0.53, 0.62] | 0.510 [0.44, 0.59] | 0.002 [-0.08, 0.14] | 0.375 [0.29, 0.46] | **0.074 [-0.05, 0.19]** |
-| BindingDB curated (84 proteins) | 0.869 [0.85, 0.89] | 0.766 [0.73, 0.79] | 0.615 [0.55, 0.67] | 0.309 [0.16, 0.44] | 0.179 [0.07, 0.28] | 0.307 [0.18, 0.42] | **0.091 [-0.10, 0.29]** |
+| Davis | 0.675 [0.64, 0.71] (pooled 0.675) | 0.407 [0.33, 0.46] (0.385) | 0.357 [0.28, 0.42] (0.307) | 0.582 [0.53, 0.63] (0.581) | 0.441 [0.34, 0.54] (0.411) | 0.312 [0.21, 0.38] (0.279) | **0.106 [-0.01, 0.21]** (0.081) |
+| KIBA (800 compounds) | 0.782 [0.76, 0.80] (0.782) | 0.684 [0.65, 0.72] (0.684) | 0.652 [0.62, 0.69] (0.650) | 0.485 [0.44, 0.52] (0.487) | 0.388 [0.35, 0.44] (0.386) | 0.368 [0.29, 0.43] (0.369) | **0.154 [0.09, 0.24]** (0.157) |
+| ChEMBL 37 (211 proteins) | 0.784 [0.76, 0.80] (0.784) | 0.683 [0.65, 0.70] (0.683) | 0.582 [0.53, 0.62] (0.580) | 0.525 [0.47, 0.59] (0.510) | **0.140 [0.05, 0.25]** (0.002) | 0.395 [0.32, 0.49] (0.375) | **0.199 [0.08, 0.30]** (0.074) |
+| BindingDB curated (84 proteins) | 0.868 [0.85, 0.89] (0.869) | 0.769 [0.73, 0.79] (0.766) | 0.621 [0.55, 0.67] (0.615) | 0.356 [0.24, 0.48] (0.309) | **0.199 [0.04, 0.30]** (0.179) | 0.319 [0.19, 0.48] (0.307) | **0.116 [-0.07, 0.33]** (0.091) |
 
+**Interval on the no-close-relative column, three ways** (`results/headline_tables.md`): protein-level bootstrap treats each protein as an
+independent draw and is too narrow here. Within-fold: Davis [0.37, 0.51] -> family-level [0.34, 0.54]; ChEMBL [0.08, 0.21] -> [0.05, 0.25];
+BindingDB [0.09, 0.29] -> [0.04, 0.30]. Pooled: BindingDB [0.07, 0.28] -> **[0.00, 0.28]**, ChEMBL [-0.08, 0.14] -> [-0.11, 0.24]. At
+family level the BindingDB pooled score cannot be told from zero.
+
+**Where pooling mattered:** ChEMBL no-close-relative is 0.002 pooled but 0.140 within-fold (folds: 0.01, 0.23, 0.22, 0.26, 0.10); pooled
+understated skill by mixing fold offsets. ChEMBL cold-both-strict likewise (0.074 pooled, 0.199 within-fold). Elsewhere the two agree to
+about 0.03. The number "0.00" for ChEMBL that earlier drafts printed in bold should not be read as "no skill".
+
+* "No close relative" is a sequence-identity cut (the largest cluster is capped at 20% of proteins; identity threshold 0.20-0.25 for the
+  tree cut), not a biological family. It guarantees nothing above about 0.38-0.41 local-alignment identity (identity is divided by the
+  shorter sequence, which understates similarity for partial matches). Kinases below 40% identity still share the ATP-site fold, and ESM-2
+  was trained on all of them; a pocket-level (ATP-site) identity check was **not** run.
 * **Random is the optimistic number, and the honest hard case is far lower than the old "cold both" column.** Requiring both a new chemical
-  neighbourhood and a protein family with no close relative in training takes the stack from 0.68 to 0.08 on Davis (interval includes 0), 0.78
-  to 0.16 on KIBA, 0.78 to 0.07 on ChEMBL and 0.87 to 0.09 on BindingDB. The old "cold both" (scaffold x gene) keeps analogues and paralogs in
+  neighbourhood and a protein family with no close relative in training takes the stack (within-fold) from 0.68 to 0.11 on Davis (interval includes 0), 0.78
+  to 0.15 on KIBA, 0.78 to 0.20 on ChEMBL and 0.87 to 0.12 on BindingDB (interval includes 0). The old "cold both" (scaffold x gene) keeps analogues and paralogs in
   training and read 0.28-0.38; that was leakage, measured below.
 * **How cold is "cold"?** (`split_diagnostics.csv`, mean over folds): in Davis cold-protein, 73% of test proteins still have a training
   protein at >= 40% identity (median nearest identity 0.52; KIBA 71%, ChEMBL 52%, BindingDB 43%). The family splits leave none above 0.376
@@ -41,31 +60,34 @@ count more):
   comparable with the other three datasets'.
 * Fold sizes: family folds are balanced on Davis (5,984-6,052 test pairs per fold), KIBA (17,924-17,996) and BindingDB (1,941-2,407), but ChEMBL
   family folds range 4,240-12,047 pairs and strict folds 550-2,975, so unweighted fold means differ from pooled numbers there (ChEMBL
-  cold-family stack: fold mean 0.161, pair-weighted 0.140, pooled 0.002).
+  cold-family stack: fold mean 0.161, pair-weighted within-fold 0.140, pooled 0.002).
 * The ordering of regimes differs by dataset; do not carry one dataset's gap to another. ChEMBL and BindingDB protein sets are the 211 and
   84 most-measured human proteins that have >= 40 measurements, not the long tail.
 
 ## 2. Pooled scores hide the question a chemist asks
 A pooled Spearman credits a model for knowing that some proteins bind everything tightly and some compounds are sticky. Stacked model,
 mean Spearman **within each compound** (rank the proteins for one compound) and **within each protein** (rank the compounds for one protein),
-[cluster-bootstrap CI]; groups with fewer than 10 test pairs are skipped and cells with fewer than 10 scored groups are shown as n/a:
+both computed **inside each fold** (a compound's pairs from different folds come from differently-trained models and are never ranked together);
+[bootstrap CI resampling compounds / proteins, not families]; groups with fewer than 10 test pairs in a fold are skipped:
 
-| Dataset / split | pooled | per compound | per protein |
+| Dataset / split | within-fold Spearman | per compound | per protein |
 |---|---|---|---|
-| Davis random | 0.675 | 0.512 [0.46, 0.55] | 0.610 [0.59, 0.63] |
-| Davis cold protein | 0.581 | 0.343 [0.30, 0.38] | 0.573 [0.56, 0.59] |
-| Davis cold family | 0.411 | **-0.077 [-0.12, -0.04]** | 0.468 [0.45, 0.49] |
-| Davis cold both strict | 0.081 | 0.074 [0.03, 0.12] | 0.082 [0.05, 0.11] |
-| KIBA cold family | 0.386 | 0.110 [0.10, 0.12] | 0.401 [0.37, 0.43] |
-| ChEMBL cold family | 0.002 | -0.175 [-0.20, -0.15] | 0.209 [0.18, 0.24] |
-| BindingDB cold family | 0.179 | 0.022 [-0.05, 0.09] | 0.145 [0.08, 0.21] |
+| Davis random | 0.675 | 0.517 [0.47, 0.55] | 0.616 [0.60, 0.63] |
+| Davis cold protein | 0.582 | 0.355 [0.32, 0.39] | 0.573 [0.56, 0.59] |
+| Davis no close relative | 0.441 | **+0.031 [-0.00, 0.06]** | 0.468 [0.45, 0.49] |
+| Davis cold both strict | 0.106 | 0.074 [0.03, 0.12] | 0.082 [0.05, 0.11] |
+| KIBA no close relative | 0.388 | 0.179 [0.17, 0.19] | 0.401 [0.37, 0.43] |
+| ChEMBL no close relative | 0.140 | **-0.150 [-0.18, -0.12]** | 0.209 [0.18, 0.24] |
+| BindingDB no close relative | 0.199 | 0.022 [-0.05, 0.09] | 0.145 [0.08, 0.21] |
 
-* On a protein family with no close relative in training, **ranking the kinases for one compound is no better than chance** (Davis -0.08;
-  ChEMBL -0.18; BindingDB 0.02; KIBA 0.11). The Davis pooled 0.41 at cold-family is the same as the no-chemistry, no-sequence additive-means
-  baseline (0.409): compound averages carry it. What the model does keep is the ranking of compounds *for a given protein* (Davis 0.47,
-  KIBA 0.40), which is chemistry. The full table for every split and dataset is `results/headline_tables.md`.
-* The per-compound numbers pool predictions across folds that were fitted on different training sets, so small offsets between folds can
-  push them down; read them as "no evidence of protein-level skill", not as a precise negative value.
+* With no close relative in training, **ranking the kinases for one compound is indistinguishable from chance on Davis (+0.03, interval
+  touches zero) and BindingDB (+0.02), weakly positive on KIBA (+0.18), and negative within fold on ChEMBL (-0.15)**. An earlier draft
+  reported Davis as "below chance, -0.08 [-0.12, -0.04]": that came from pooling one compound's pairs across the five folds (different
+  models, different offsets) and is an artefact; the pooled-across-folds values are kept in `results/headline_tables.md` for comparison. The
+  ChEMBL negative is real within fold; a hypothesis (not tested) is that compounds there come from series measured against few proteins. The Davis within-fold 0.44 at no-close-relative is
+  only slightly above the additive-means baseline built from compound averages alone (pooled 0.409; at an unseen protein its protein offset is
+  zero, so only compound averages remain). What the model keeps is the ranking of compounds *for a given protein* (Davis 0.47, KIBA 0.40),
+  which is chemistry.
 * Davis `spearman_uncensored` (pairs at the assay ceiling dropped) is **conditional on being measurable**, because it selects on the label.
   Stack, unweighted fold means: random 0.675 -> 0.613 uncensored; cold-family 0.438 -> 0.236.
 

@@ -32,12 +32,13 @@ def g(ds, sch, m, col="spearman"):
 
 
 def ci(ds, sch, m):
-    """headline: pooled out-of-fold Spearman with the cluster-bootstrap interval"""
+    """headline: within-fold Spearman (primary) with the cluster-bootstrap interval (whole-family resampling on the family splits), pooled value in brackets"""
     r = O[(O.dataset == ds) & (O.scheme == sch) & (O.model == m)]
-    if r.empty:
+    if r.empty or pd.isna(r.iloc[0].spearman_within_fold):
         return "n/a"
     r = r.iloc[0]
-    return f"{r.spearman_pooled_oof:.2f} [{r.lo:.2f}, {r.hi:.2f}]"
+    lo, hi = (r.wf_fam_lo, r.wf_fam_hi) if sch in ("cold_family", "cold_both", "cold_both_strict") else (r.wf_lo, r.wf_hi)
+    return f"{r.spearman_within_fold:.2f} [{lo:.2f}, {hi:.2f}] (pooled {r.spearman_pooled_oof:.2f})"
 
 
 def oo(ds, sch, m, col):
@@ -56,8 +57,14 @@ scan = {}
 for k, gg in res.groupby("kinase"):
     scan[k] = {c: gg[c].round(4).tolist() for c in ("pos", "d_emb", "d_aff", "llr")}
     scan[k]["label"] = gg.label.astype(int).tolist(); scan[k]["aa"] = "".join(gg.aa)
-keep = keep.assign(spearman=keep.spearman_pairweighted)   # chart bars = pair-weighted mean over folds (interval = rough fold-level bootstrap)
-D = {"summary": keep[["dataset", "scheme", "model", "spearman", "spearman_lo", "spearman_hi", "rmse", "auroc"]].round(4).fillna(-9).to_dict("records"),
+keep = keep.assign(spearman=keep.spearman_pairweighted)   # chart bars = pair-weighted mean over folds (interval = cluster bootstrap where one exists)
+# chart intervals: replace the old fold-level (too narrow) interval by the cluster-bootstrap interval where one exists (3 models); others get none
+_k = keep[["dataset", "scheme", "model", "spearman", "rmse", "auroc"]].copy()
+_o = O[["dataset", "scheme", "model", "wf_lo", "wf_hi", "wf_fam_lo", "wf_fam_hi"]].copy()
+_fam = _o.scheme.isin(["cold_family", "cold_both", "cold_both_strict"])
+_o["spearman_lo"] = _o.wf_fam_lo.where(_fam, _o.wf_lo); _o["spearman_hi"] = _o.wf_fam_hi.where(_fam, _o.wf_hi)
+_k = _k.merge(_o[["dataset", "scheme", "model", "spearman_lo", "spearman_hi"]], on=["dataset", "scheme", "model"], how="left")
+D = {"summary": _k[["dataset", "scheme", "model", "spearman", "spearman_lo", "spearman_hi", "rmse", "auroc"]].round(4).fillna(-9).to_dict("records"),
      "scan": scan, "scanAuroc": au.round(3).to_dict("records")}
 
 mut_all = mu.iloc[0]; mut_sign = mu[mu.subset.str.startswith("sign")].iloc[0]; mut_pm = mu[mu.subset.str.startswith("per-mutant")].iloc[0]
@@ -72,7 +79,7 @@ has_bdb = (S.dataset == "bindingdb").any()
 F = dict(
     rnd=ci("davis", "random", "stack_nnls"), cc=ci("davis", "cold_compound", "stack_nnls"), cp=ci("davis", "cold_protein", "stack_nnls"),
     cb=ci("davis", "cold_both", "stack_nnls"), cf=ci("davis", "cold_family", "stack_nnls"), cbs=ci("davis", "cold_both_strict", "stack_nnls"),
-    cf_pc=f"{oo('davis', 'cold_family', 'stack_nnls', 'per_compound_spearman'):+.2f} [{oo('davis', 'cold_family', 'stack_nnls', 'pc_lo'):+.2f}, {oo('davis', 'cold_family', 'stack_nnls', 'pc_hi'):+.2f}]",
+    cf_pc=f"{oo('davis', 'cold_family', 'stack_nnls', 'pc_wf'):+.2f} [{oo('davis', 'cold_family', 'stack_nnls', 'pc_wf_lo'):+.2f}, {oo('davis', 'cold_family', 'stack_nnls', 'pc_wf_hi'):+.2f}]",
     cf_add=oo("davis", "cold_family", "additive_means", "spearman_pooled_oof"), cf_stack=oo("davis", "cold_family", "stack_nnls", "spearman_pooled_oof"),
     twin=float(DD.twin_frac.iloc[0]), tw_all=float(DD[DD.model == "stack_nnls"].spearman_all.iloc[0]), tw_no=float(DD[DD.model == "stack_nnls"].spearman_no_twin.iloc[0]),
     n_kin=int(res.kinase.nunique()), llr_vs_prior_d="{:+.3f} [{:+.3f}, {:+.3f}]".format(*AP[(AP.a == 'llr') & (AP.b == 'prior')][['mean_diff', 'lo', 'hi']].iloc[0]), llr_vs_prior_k=int(AP[(AP.a == 'llr') & (AP.b == 'prior')].kinases_a_better.iloc[0]),
@@ -113,14 +120,15 @@ SCHS = ["random", "cold_compound", "cold_compound_sim", "cold_protein", "cold_fa
 
 
 def oof_table(model="stack_nnls"):
-    h = "<table><tr><th>dataset / split</th><th>pooled OOF Spearman [cluster CI]</th><th>per compound (rank proteins)</th><th>per protein (rank compounds)</th><th>test pairs</th></tr>"
+    h = "<table><tr><th>dataset / split</th><th>within-fold Spearman [95% cluster CI] (primary)</th><th>pooled across folds [CI]</th><th>per compound, within fold (rank proteins)</th><th>per protein, within fold (rank compounds)</th><th>test pairs</th></tr>"
     for ds in ["davis", "kiba", "chembl", "bindingdb"]:
         for sch in SCHS:
             r = O[(O.dataset == ds) & (O.scheme == sch) & (O.model == model)]
             if r.empty:
                 continue
             r = r.iloc[0]; f = lambda a, b, c, n=99: "n/a" if (pd.isna(a) or n < 10) else f"{a:+.2f} [{b:+.2f}, {c:+.2f}]"
-            h += f"<tr><td>{ds} / {sch}</td><td>{f(r.spearman_pooled_oof, r.lo, r.hi)}</td><td>{f(r.per_compound_spearman, r.pc_lo, r.pc_hi, r.n_cmp_scored)}</td><td>{f(r.per_protein_spearman, r.pp_lo, r.pp_hi, r.n_prot_scored)}</td><td>{int(r.n_pairs)}</td></tr>"
+            lo, hi = (r.wf_fam_lo, r.wf_fam_hi) if sch in ("cold_family", "cold_both", "cold_both_strict") else (r.wf_lo, r.wf_hi)
+            h += f"<tr><td>{ds} / {sch}</td><td><b>{f(r.spearman_within_fold, lo, hi)}</b></td><td>{f(r.spearman_pooled_oof, r.lo, r.hi)}</td><td>{f(r.pc_wf, r.pc_wf_lo, r.pc_wf_hi, r.n_cmp_wf)}</td><td>{f(r.pp_wf, r.pp_wf_lo, r.pp_wf_hi, r.n_prot_wf)}</td><td>{int(r.n_pairs)}</td></tr>"
     return h + "</table>"
 
 
@@ -159,9 +167,9 @@ page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 
 <h2 id="explore">Explore: accuracy by split regime</h2><div class="card">
 <select id="ds">{''.join(f'<option>{d}</option>' for d in datasets)}</select><select id="met"><option value="spearman">Spearman rho (higher better, 95% CI)</option><option value="auroc">AUROC</option><option value="rmse">RMSE (lower better)</option></select>
-<div id="bars"></div><p class="mut">Bars: baselines ([[additive]] means, chemistry-only, protein-only), chemistry x [[aac|composition]], chemistry x [[esm]] 35M, and the [[stack]]. Folds x repeats: Davis and BindingDB 10, KIBA and ChEMBL 5 (reduced grid, 1 repeat). Bars are pair-weighted means over folds and the white line is a rough fold-level bootstrap (too narrow); the cluster-bootstrap headline intervals are in the tables below. Source: results/tables/summary.csv. Hover a bar for its value.</p></div>
-<div class="card"><b>What the bars say.</b> (1) The averages-only baseline is not trivial: at random Davis it reaches {F['add_rnd']:.2f}. (2) Chemistry and sequence both add information in most cells. (3) The stack beats the best single learner by {F['sp_rnd']} at random and {F['sp']} at cold-both on Davis (pooled out-of-fold difference, cluster-bootstrap 95% CI; an interval that includes 0 is no evidence of a gain). (4) A larger protein model is not clearly better: ESM-150M minus 8M on Davis cold-both is {F['big_small']}, and ESM-35M minus plain composition on cold-family is {F['esm_aac']} ([[aac]]).</div>
-<details class="card" open><summary>Headline table: pooled out-of-fold score, per-compound and per-protein ranking (stacked model)</summary>{oof_table()}<p class="mut">Pooled = every test pair ranked together; the interval is a two-way [[cluster_bootstrap]] over compounds and proteins (repeat 0). [[per_group_spearman|Per-compound]] answers "which kinases will my compound hit?"; per-protein answers "which compounds will hit my kinase?". Davis cold-family: the pooled {F['cf_stack']:.2f} equals the no-chemistry, no-sequence additive-means baseline ({F['cf_add']:.2f}) because compound averages carry it; the per-compound number (rank new-family kinases for one compound) is {F['cf_pc']}.</p></details>
+<div id="bars" class="chart"></div><div id="barinfo" class="mut" aria-live="polite"></div><p class="mut">Bars: baselines ([[additive]] means, chemistry-only, protein-only), chemistry x [[aac|composition]], chemistry x [[esm]] 35M, and the [[stack]]. Folds x repeats: Davis and BindingDB 10, KIBA and ChEMBL 5 (reduced grid, 1 repeat). Bars are pair-weighted means over folds (equal to within-fold Spearman) and the axis includes negative values. The white line is the 95% cluster-bootstrap interval, drawn only for the three stored models (additive means, ECFP x ESM-35M, stack), and for the family splits it resamples whole protein families; bars without a line are exploratory (no cluster interval). Training-set and seed variance are not included. Source: results/tables/summary.csv. Hover a bar for its value.</p></div>
+<div class="card"><b>What the bars say.</b> (1) The averages-only baseline is not trivial: at random Davis it reaches {F['add_rnd']:.2f}. (2) Chemistry and sequence both add information in most cells. (3) The stack beats the best single learner by {F['sp_rnd']} at random and {F['sp']} at cold-both on Davis (pooled out-of-fold difference, cluster-bootstrap 95% CI, protein-level; an interval that includes 0 is no evidence of a gain). (4) A larger protein model is not clearly better: ESM-150M minus 8M on Davis cold-both is {F['big_small']}, and ESM-35M minus plain composition on cold-family is {F['esm_aac']} ([[aac]]).</div>
+<details class="card" open><summary>Headline table: within-fold score (primary), pooled score, per-compound and per-protein ranking (stacked model)</summary>{oof_table()}<p class="mut">[[within_fold|Within-fold]] ranks each fold's test pairs only against the same fold model's predictions (primary, because each fold model has its own offset); pooled ranks every test pair together and can read lower (ChEMBL no-close-relative: 0.14 vs 0.00). Intervals: two-way [[cluster_bootstrap]] over compounds and proteins (repeat 0); for cold_family, cold_both and cold_both_strict whole identity families are resampled, which is wider (BindingDB no-close-relative pooled: [0.00, 0.28] instead of [0.07, 0.28]). [[per_group_spearman|Per-compound]] answers "which kinases will my compound hit?"; per-protein answers "which compounds will hit my kinase?". Davis no-close-relative: the pooled {F['cf_stack']:.2f} is matched by the additive-means baseline ({F['cf_add']:.2f}; the protein is unseen so only compound averages remain); the per-compound number inside each fold (rank kinases with no close relative in training for one compound) is {F['cf_pc']}, i.e. indistinguishable from chance.</p></details>
 <details class="card" open><summary>How cold is "cold"? Nearest-neighbour similarity of every test fold</summary>{diag_table()}<p class="mut">For each test compound the highest Tanimoto similarity ([[chemotype]]) to any training compound; for each test protein the highest sequence identity ([[family_split]]) to any training protein. [[nn_similarity|Why this matters]]: the plain cold-protein and cold-both splits keep close paralogs in training (most Davis test proteins have a relative above 40% identity); the family and strict splits do not. Source: results/tables/split_diagnostics.csv.</p></details>
 <details class="card"><summary>Figures per dataset</summary>{''.join(f'<img src="figures/splits_{d}.png" alt="splits {d}">' for d in datasets)}</details>
 
@@ -183,6 +191,7 @@ page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <h2 id="terms">Terms (every term above opens one of these)</h2>{glossary}
 <p class="mut">Code and docs: <code>README.md</code>, <code>docs/FINDINGS.md</code>, <code>docs/LITERATURE.md</code> (read-method tags: existence of papers checked; none read in full).</p></main>
 <div id="pop"></div><script>{JS.replace('__DATA__', json.dumps(D)).replace('__TERMS__', json.dumps({k: [t, link(b)] for k, (t, b) in T.items()}))}</script></body></html>"""
+page = re.sub(r"(<table.*?</table>)", r'<div class="tw">\1</div>', page, flags=re.S)
 page = link(page)
 (OUT / "index.html").write_text(page, encoding="utf-8")
 

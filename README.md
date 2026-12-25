@@ -18,27 +18,38 @@ tighter). We took four public tables (Davis and KIBA kinase panels, ChEMBL 37, B
 proteins into numbers four ways (three sizes of the public protein language model ESM-2, plus a plain amino-acid count), trained boosted-tree
 models on every pairing, and **blended six of them (stacking)**. Then the part most papers skip: we scored them under **seven honest splits**
 ("cold" = never seen in training): random holes; a new ring skeleton (scaffold); a new chemical neighbourhood (similarity cluster); a new gene;
-a new protein **family** (no training protein above roughly 40% sequence identity); and two combinations of new compound and new protein.
+a protein with **no close relative** in training (no training protein above roughly 40% local-alignment sequence identity; this is a sequence-identity cut, not a biological family definition: kinases below 40% identity still share one superfamily fold, and the protein language model has seen them all); and two combinations of new compound and new protein.
 
-| Rank accuracy (Spearman, 1 = perfect order), blended model, pooled over all test pairs [95% interval] | random | new scaffold | new gene | new protein family | new chemotype **and** new family (hardest) |
+| Rank accuracy (Spearman, 1 = perfect order), blended model, **within-fold** (primary) [95% interval] | random | new scaffold | new gene | no close relative (<40% identity) | new chemotype **and** no close relative (hardest) |
 |---|---|---|---|---|---|
-| Davis (kinases) | 0.68 | 0.39 | 0.58 | 0.41 | **0.08** [-0.03, 0.19] |
-| KIBA | 0.78 | 0.68 | 0.49 | 0.39 | **0.16** [0.08, 0.23] |
-| ChEMBL 37 subsample (211 proteins) | 0.78 | 0.68 | 0.51 | **0.00** [-0.08, 0.14] | **0.07** [-0.05, 0.19] |
-| BindingDB (curated, 84 proteins) | 0.87 | 0.77 | 0.31 | 0.18 [0.07, 0.28] | **0.09** [-0.10, 0.29] |
+| Davis (kinases) | 0.68 | 0.41 | 0.58 | 0.44 [0.34, 0.54] (pooled 0.41) | **0.11** [-0.01, 0.21] (pooled 0.08) |
+| KIBA | 0.78 | 0.68 | 0.49 | 0.39 [0.35, 0.44] (pooled 0.39) | **0.15** [0.09, 0.24] (pooled 0.16) |
+| ChEMBL 37 subsample (211 proteins) | 0.78 | 0.68 | 0.53 | **0.14** [0.05, 0.25] (pooled 0.00) | **0.20** [0.08, 0.30] (pooled 0.07) |
+| BindingDB (curated, 84 proteins) | 0.87 | 0.77 | 0.36 | **0.20** [0.04, 0.30] (pooled 0.18 [0.00, 0.28]) | **0.12** [-0.07, 0.33] (pooled 0.09) |
 
-Intervals come from resampling whole compounds and proteins (a cluster bootstrap), so they are wide; the full table with every interval, the
-two similarity-based columns and the per-compound / per-protein rankings is in [docs/FINDINGS.md](docs/FINDINGS.md). "New gene" still leaves
+**Which number is primary, and why.** The five cross-validation folds each train their own model, and each model has its own overall offset
+(one fold's predictions run a little high, another's a little low). Pooling every test pair into one ranking mixes those offsets into the
+score, so pooled Spearman is partly noise from calibration, not skill. The **primary** number is therefore the Spearman computed *inside*
+each fold and averaged by pair count; the pooled value is shown beside it. The difference is large only on ChEMBL (no-close-relative 0.14
+within-fold vs 0.00 pooled; one fold alone scores 0.01 and four score 0.10-0.26).
+
+Intervals resample whole compounds and proteins (a cluster bootstrap); for the three splits built from protein families the intervals resample
+**whole families** (proteins in one family are not independent draws), which is wider, e.g. BindingDB 0.04-0.30 within-fold (pooled
+[0.00, 0.28]: indistinguishable from zero at family level). They still ignore training-set and seed variance. The full table, the other
+similarity-based columns and the per-compound / per-protein rankings are in [docs/FINDINGS.md](docs/FINDINGS.md). "New gene" still leaves
 close relatives (paralogs, genes copied from a common ancestor) in training: in Davis, 73% of the test proteins have a training protein at
-40% identity or more. "New protein family" removes them (highest remaining identity: Davis 0.38, KIBA 0.35, ChEMBL 0.37, BindingDB 0.41).
+40% identity or more. The no-close-relative split removes them (highest remaining identity: Davis 0.38, KIBA 0.35, ChEMBL 0.37, BindingDB 0.41),
+but remote relatives (30-40%) remain, so read it as "no close sequence relative", not "a protein from a new family of life".
 
 What we found, plainly (one finding per dataset claim; the dataset is named in each):
-1. **The random split is the optimistic number, and the properly cold numbers are much lower.** On all four tables the score falls to 0.0-0.4
-   when the protein has no close relative in training, and to 0.07-0.16 (0.08 on Davis, with an interval that includes zero) when the compound is also from a new neighbourhood.
-2. **On a new protein family, ranking kinases for one compound is no better than chance** (Davis per-compound Spearman -0.08 [-0.12, -0.04]); what
-   survives is ranking compounds for one protein (Davis 0.47). The pooled 0.41 on Davis equals a model that knows only compound and protein averages (0.41).
-3. **Chemistry carries the signal once the protein is new** (ChEMBL and BindingDB, and Davis/KIBA at new family): adding the ESM-2 protein
-   embedding to the compound fingerprint changed the score by -0.06 to +0.02 (Davis -0.003 [-0.028, 0.016]); on ChEMBL and BindingDB it was slightly worse. With paralogs
+1. **The random split is the optimistic number, and the properly cold numbers are much lower.** On all four tables the score falls to 0.1-0.4
+   (within-fold; 0.0-0.4 pooled) when the protein has no close relative in training, and to 0.11-0.20 (intervals include zero on Davis and BindingDB) when the compound is also from a new neighbourhood.
+2. **With no close relative in training, ranking kinases for one compound is indistinguishable from chance on Davis** (per-compound Spearman computed
+   within each fold: +0.03 [-0.00, 0.06]; BindingDB +0.02 [-0.05, 0.09]; KIBA +0.18 [0.17, 0.19]; ChEMBL -0.15 [-0.18, -0.12] is the one cell that is
+   below zero within fold). An earlier draft said "below chance (-0.08)" for Davis: that was an artefact of pooling one compound's pairs across folds whose models have different offsets. What
+   survives is ranking compounds for one protein (Davis 0.47). The Davis pooled 0.41 is matched by a model that knows only compound averages (0.41; the protein is unseen, so its offset is zero).
+3. **Chemistry carries the signal once the protein has no close relative** (all four tables at the no-close-relative split): adding the ESM-2 protein
+   embedding to the compound fingerprint changed the score by -0.06 to +0.02 (fold-level, exploratory, unadjusted for multiple contrasts; it is a statement about this pipeline: 48 PCA components of mean-pooled embeddings, untuned LightGBM) (Davis -0.003 [-0.028, 0.016]); on ChEMBL and BindingDB it was slightly worse. With paralogs
    left in training (new gene) the embedding helps on Davis (+0.10) because it recognises relatives.
 4. **ESM-2 embeddings were not clearly better than a plain amino-acid count, and a bigger ESM (150M vs 8M) was not reliably better.**
 5. **Stacking helps least where it matters most.** Davis new-scaffold-and-gene: +0.045 [-0.010, +0.109] over the best single learner (interval

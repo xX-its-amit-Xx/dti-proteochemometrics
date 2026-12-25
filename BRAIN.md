@@ -3,7 +3,7 @@
 ## What this is, in three lines
 A public, reproducible study of how well drug-target affinity models (compound view x protein view, boosted trees, stacked) fill gaps in
 sparse public binding data, scored under seven honest splits (random, cold scaffold, cold chemotype, cold gene, cold protein-family by sequence identity, cold both, cold both strict) on Davis, KIBA,
-ChEMBL 37 and BindingDB. Headline (pooled out-of-fold, cluster-bootstrap CI): Davis stack Spearman 0.68 at random, 0.41 for a new protein family, 0.08 [-0.03, 0.19] when the chemotype is also new; on a new family ranking kinases for one compound is at chance (Davis per-compound -0.08); the protein
+ChEMBL 37 and BindingDB. Headline (within-fold Spearman, primary; pooled in docs; cluster-bootstrap CI, whole-family resampling on family splits): Davis stack Spearman 0.68 at random, 0.44 [0.34, 0.54] with no close relative (<40% identity) in training, 0.11 [-0.01, 0.21] when the chemotype is also new; with no close relative, ranking kinases for one compound is indistinguishable from chance (Davis per-compound within fold +0.03; the earlier -0.08 was a pooling artefact); the protein
 embedding adds nothing beyond chemistry once no relative of the test protein is in training (4 datasets; slightly worse on ChEMBL/BindingDB). Second result (negative): an embedding-space alanine scan does not find
 ATP-pocket residues (AUROC 0.42 over 18 kinases with relatives held out, chance 0.5) and does not track real Davis point mutants (rho -0.01; an exploratory per-mutant ordering of 0.55 on 19 mutants is a hypothesis only). Zero-shot LLR 0.77 beats the residue-type prior 0.71 per kinase (+0.06 [+0.02, +0.10], 15/18) but is not held out.
 Purpose in his words: a generalisable hit-to-lead analytics pipeline over sparse multi-source data; computing is cheaper than more experiments.
@@ -56,3 +56,5 @@ Experimental ligand-specific kinase Ala-scan data (not found by one PubMed query
 ## Vocabulary and pointers
 Terms are in `dashboard/terms.py` (45 cards). Method reasoning: `docs/METHODS.md`. Stages: `docs/PIPELINE.md`. Numbers: `docs/FINDINGS.md`. Data and licences: `DATA.md`.
 Citations read-method tags: `docs/LITERATURE.md` (existence only; none read in full).
+
+- 2026-12-25 (round-2 critique): headline statistic = within-fold Spearman (pooling folds mixes per-fold model offsets); per-compound/per-protein Spearman computed inside folds; family-level bootstrap added for family splits (BindingDB pooled no-close-relative [0.00, 0.28]); 'new family' reworded 'no close relative (<40% identity)'. Rejected: keeping pooled as headline (ChEMBL 0.002 vs 0.140 shows it is partly an artefact).

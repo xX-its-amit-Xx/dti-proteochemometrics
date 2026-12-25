@@ -1,4 +1,27 @@
 
+### PRIMARY: within-fold Spearman (pair-weighted over folds), stacked model [95% CI] (pooled-across-folds in brackets)
+
+Within-fold is primary because each fold's model has its own offset; pooling folds mixes those offsets into the ranking. Interval: cluster bootstrap over compounds and proteins; for the family-based splits (cold_family, cold_both, cold_both_strict) the interval resamples WHOLE identity families, which is wider.
+
+| Dataset | random | cold_compound | cold_compound_sim | cold_protein | cold_family | cold_both | cold_both_strict |
+|---|---|---|---|---|---|---|---|
+| davis | **0.675** [0.64, 0.71] (pooled 0.675) | **0.407** [0.33, 0.46] (pooled 0.385) | **0.357** [0.28, 0.42] (pooled 0.307) | **0.582** [0.53, 0.63] (pooled 0.581) | **0.441** [0.34, 0.54] (pooled 0.411) | **0.312** [0.21, 0.38] (pooled 0.279) | **0.106** [-0.01, 0.21] (pooled 0.081) |
+| kiba | **0.782** [0.76, 0.80] (pooled 0.782) | **0.684** [0.65, 0.72] (pooled 0.684) | **0.652** [0.62, 0.69] (pooled 0.650) | **0.485** [0.44, 0.52] (pooled 0.487) | **0.388** [0.35, 0.44] (pooled 0.386) | **0.368** [0.29, 0.43] (pooled 0.369) | **0.154** [0.09, 0.24] (pooled 0.157) |
+| chembl | **0.784** [0.76, 0.80] (pooled 0.784) | **0.683** [0.65, 0.70] (pooled 0.683) | **0.582** [0.53, 0.62] (pooled 0.580) | **0.525** [0.47, 0.59] (pooled 0.510) | **0.140** [0.05, 0.25] (pooled 0.002) | **0.395** [0.32, 0.49] (pooled 0.375) | **0.199** [0.08, 0.30] (pooled 0.074) |
+| bindingdb | **0.868** [0.85, 0.89] (pooled 0.869) | **0.769** [0.73, 0.79] (pooled 0.766) | **0.621** [0.55, 0.67] (pooled 0.615) | **0.356** [0.24, 0.48] (pooled 0.309) | **0.199** [0.04, 0.30] (pooled 0.179) | **0.319** [0.19, 0.48] (pooled 0.307) | **0.116** [-0.07, 0.33] (pooled 0.091) |
+
+### Cold-family interval, three ways (stacked model, within-fold Spearman)
+
+| Dataset | within-fold | protein-level bootstrap | family-level bootstrap | pooled | pooled, protein-level | pooled, family-level |
+|---|---|---|---|---|---|---|
+| davis | 0.441 | [0.37, 0.51] | [0.34, 0.54] | 0.411 | [0.33, 0.49] | [0.30, 0.52] |
+| kiba | 0.388 | [0.34, 0.43] | [0.35, 0.44] | 0.386 | [0.34, 0.43] | [0.34, 0.44] |
+| chembl | 0.140 | [0.08, 0.21] | [0.05, 0.25] | 0.002 | [-0.08, 0.14] | [-0.11, 0.24] |
+| bindingdb | 0.199 | [0.09, 0.29] | [0.04, 0.30] | 0.179 | [0.07, 0.28] | [0.00, 0.28] |
+
+### Secondary: pooled out-of-fold Spearman, stacked model [95% protein/compound cluster-bootstrap CI]
+
+
 ### Pooled out-of-fold Spearman, stacked model [95% cluster-bootstrap CI]
 
 | Dataset | random | cold_compound | cold_compound_sim | cold_protein | cold_family | cold_both | cold_both_strict |
@@ -8,7 +31,25 @@
 | chembl | 0.784 [0.76, 0.80] | 0.683 [0.65, 0.70] | 0.580 [0.53, 0.62] | 0.510 [0.44, 0.59] | 0.002 [-0.08, 0.14] | 0.375 [0.29, 0.46] | 0.074 [-0.05, 0.19] |
 | bindingdb | 0.869 [0.85, 0.89] | 0.766 [0.73, 0.79] | 0.615 [0.55, 0.67] | 0.309 [0.16, 0.44] | 0.179 [0.07, 0.28] | 0.307 [0.18, 0.42] | 0.091 [-0.10, 0.29] |
 
-### Mean per-compound Spearman (within each compound: rank the proteins), stacked model [CI]
+### Mean per-compound Spearman computed INSIDE each fold (rank the proteins for one compound), stacked model [CI resampling compounds]
+
+| Dataset | random | cold_compound | cold_compound_sim | cold_protein | cold_family | cold_both | cold_both_strict |
+|---|---|---|---|---|---|---|---|
+| davis | 0.517 [0.47, 0.55] | 0.387 [0.33, 0.44] | 0.360 [0.31, 0.41] | 0.355 [0.32, 0.39] | 0.031 [-0.00, 0.06] | 0.217 [0.17, 0.27] | 0.074 [0.03, 0.12] |
+| kiba | 0.670 [0.66, 0.68] | 0.633 [0.62, 0.65] | 0.608 [0.59, 0.62] | 0.298 [0.29, 0.31] | 0.179 [0.17, 0.19] | 0.305 [0.29, 0.32] | 0.066 [0.05, 0.08] |
+| chembl | 0.326 [0.16, 0.48] | 0.426 [0.40, 0.46] | 0.391 [0.37, 0.42] | n/a (only 4 groups with >= 10 test pairs) | -0.150 [-0.18, -0.12] | n/a (only 1 groups with >= 10 test pairs) | 0.081 [0.03, 0.14] |
+| bindingdb | n/a | 0.360 [0.24, 0.46] | 0.467 [0.39, 0.55] | n/a | 0.022 [-0.05, 0.09] | n/a | 0.429 [0.13, 0.68] |
+
+### Mean per-protein Spearman computed INSIDE each fold (rank the compounds for one protein), stacked model [CI resampling proteins]
+
+| Dataset | random | cold_compound | cold_compound_sim | cold_protein | cold_family | cold_both | cold_both_strict |
+|---|---|---|---|---|---|---|---|
+| davis | 0.616 [0.60, 0.63] | 0.268 [0.25, 0.28] | 0.197 [0.18, 0.21] | 0.573 [0.56, 0.59] | 0.468 [0.45, 0.49] | 0.260 [0.24, 0.29] | 0.082 [0.05, 0.11] |
+| kiba | 0.538 [0.52, 0.56] | 0.340 [0.32, 0.36] | 0.280 [0.26, 0.30] | 0.471 [0.44, 0.50] | 0.401 [0.37, 0.43] | 0.295 [0.27, 0.32] | 0.189 [0.16, 0.22] |
+| chembl | 0.648 [0.62, 0.68] | 0.472 [0.43, 0.51] | 0.337 [0.30, 0.37] | 0.433 [0.39, 0.47] | 0.209 [0.18, 0.24] | 0.309 [0.25, 0.38] | 0.204 [0.15, 0.26] |
+| bindingdb | 0.719 [0.68, 0.75] | 0.514 [0.48, 0.56] | 0.404 [0.35, 0.46] | 0.332 [0.25, 0.41] | 0.145 [0.08, 0.21] | 0.283 [0.19, 0.37] | 0.232 [0.14, 0.32] |
+
+### Mean per-compound Spearman, OLD pooling across folds (kept for comparison: mixes fold models, biased downward)
 
 | Dataset | random | cold_compound | cold_compound_sim | cold_protein | cold_family | cold_both | cold_both_strict |
 |---|---|---|---|---|---|---|---|
@@ -16,15 +57,6 @@
 | kiba | 0.673 [0.66, 0.69] | 0.633 [0.62, 0.65] | 0.608 [0.59, 0.62] | 0.290 [0.28, 0.30] | 0.110 [0.10, 0.12] | 0.305 [0.29, 0.32] | 0.066 [0.05, 0.08] |
 | chembl | 0.425 [0.40, 0.45] | 0.426 [0.40, 0.46] | 0.391 [0.37, 0.42] | -0.208 [-0.24, -0.18] | -0.175 [-0.20, -0.15] | n/a (only 1 groups with >= 10 test pairs) | 0.081 [0.03, 0.14] |
 | bindingdb | 0.550 [0.42, 0.66] | 0.360 [0.24, 0.46] | 0.467 [0.39, 0.55] | -0.054 [-0.13, 0.02] | 0.022 [-0.05, 0.09] | n/a | 0.429 [0.13, 0.68] |
-
-### Mean per-protein Spearman (within each protein: rank the compounds), stacked model [CI]
-
-| Dataset | random | cold_compound | cold_compound_sim | cold_protein | cold_family | cold_both | cold_both_strict |
-|---|---|---|---|---|---|---|---|
-| davis | 0.610 [0.59, 0.63] | 0.199 [0.18, 0.21] | 0.084 [0.07, 0.10] | 0.573 [0.56, 0.59] | 0.468 [0.45, 0.49] | 0.260 [0.24, 0.29] | 0.082 [0.05, 0.11] |
-| kiba | 0.531 [0.50, 0.55] | 0.321 [0.29, 0.35] | 0.237 [0.21, 0.26] | 0.471 [0.44, 0.50] | 0.401 [0.37, 0.43] | 0.295 [0.27, 0.32] | 0.189 [0.16, 0.22] |
-| chembl | 0.563 [0.52, 0.60] | 0.400 [0.35, 0.45] | 0.230 [0.19, 0.28] | 0.433 [0.39, 0.47] | 0.209 [0.18, 0.24] | 0.309 [0.25, 0.38] | 0.204 [0.15, 0.26] |
-| bindingdb | 0.712 [0.68, 0.74] | 0.495 [0.43, 0.57] | 0.303 [0.23, 0.38] | 0.332 [0.25, 0.41] | 0.145 [0.08, 0.21] | 0.283 [0.19, 0.37] | 0.232 [0.14, 0.32] |
 
 ### Pooled OOF Spearman, additive-means baseline (no chemistry, no sequence)
 

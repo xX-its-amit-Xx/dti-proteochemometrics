@@ -90,13 +90,18 @@ safeguard). `stack_mean` (plain average of the same six) is reported next to it,
 * **RMSE**: root mean squared error, in pKd units (lower is better). **Pearson r**: straight-line agreement. **Spearman rho**: rank agreement
   (does the model order compounds correctly), the number a chemist ranking a shortlist cares about. **AUROC**: probability that a random
   *binder* (pKd >= 7 for Davis/ChEMBL/BindingDB; KIBA >= 12.1) is scored above a random non-binder; 0.5 = coin flip.
-* **Headline score and its interval** (`scripts/analyze_oof.py`): the **pooled out-of-fold Spearman** (every test pair of every fold, predicted
-  once, ranked together; weights big folds by their pairs) with a **cluster bootstrap**: 400 replicates, each drawing compounds and
+* **Headline score and its interval** (`scripts/analyze_oof.py`): the **within-fold Spearman** (primary): Spearman inside each fold, averaged
+  by pair count, because every fold's model has its own offset and pooling folds mixes those offsets into the ranking. The **pooled out-of-fold
+  Spearman** (every test pair of every fold ranked together) is reported beside it as the secondary number. Interval: a **cluster bootstrap**: 400 replicates, each drawing compounds and
   proteins independently with replacement and weighting a pair by (times its compound was drawn) x (times its protein was drawn). That
   asks "how much would this number move with a different draw of compounds and proteins?", the uncertainty that matters. (Ranks are not
   recomputed inside a replicate; stated approximation.) Computed from repeat 0 and the three models whose predictions are stored
-  (stack, ECFP x ESM-35M, additive-means).
-* **Per-protein and per-compound Spearman**: a pooled Spearman mixes "which protein binds more" and "which compound binds more" with "which
+  (stack, ECFP x ESM-35M, additive-means). For the three splits made of whole protein families (cold_family, cold_both, cold_both_strict) a
+  second, **family-level bootstrap** resamples whole identity families (`family_clusters_<dataset>.csv`) instead of single proteins, because
+  proteins of one family are not independent draws; it is wider and is the interval quoted for those splits. Not included in any interval:
+  training-set variance, seeds (one repeat), the 75 duplicated wild-type Davis entries (resampled as extra proteins).
+* **Per-protein and per-compound Spearman** (computed inside each fold, never across folds: a compound's pairs from different folds come from
+  differently-trained models; the earlier pooled-across-folds version gave a spurious Davis value of -0.08): a pooled Spearman mixes "which protein binds more" and "which compound binds more" with "which
   pair binds more". The question "rank kinases for this compound" is the mean over compounds of the Spearman within a compound; "rank
   compounds for this kinase" is the mean over proteins (groups with >= 10 test pairs); intervals resample the groups.
 * **Fold-level interval (exploratory only)**: the older percentile bootstrap of the mean over the 5-10 (folds x repeats) numbers is kept in
