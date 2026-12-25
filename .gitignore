@@ -1,0 +1,16 @@
+data/*.tsv.gz
+data/raw/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+*.key
+kaggle.json
+STATE.md
+PAUSED-*.md
+shots/
+*.npy
+*.npz
+results/tables/preds_*.csv.gz
+results/tables/mutant_validation_*.csv
+CRITIQUE-*.md

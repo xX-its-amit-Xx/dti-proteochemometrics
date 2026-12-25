@@ -1,0 +1,11 @@
+demo table: 2400 rows -> $PCM_SCRATCH/cache/demo_table.csv
+       scheme          model  spearman    lo    hi  rmse  units
+    cold_both additive_means       NaN   NaN   NaN 0.779      5
+    cold_both     ecfp|esm8m     0.126 0.049 0.210 0.800      5
+cold_compound additive_means     0.348 0.243 0.416 0.771      5
+cold_compound     ecfp|esm8m     0.399 0.288 0.519 0.714      5
+ cold_protein additive_means     0.395 0.321 0.456 0.774      5
+ cold_protein     ecfp|esm8m     0.316 0.239 0.392 0.822      5
+       random additive_means     0.483 0.472 0.497 0.706      5
+       random     ecfp|esm8m     0.540 0.515 0.568 0.596      5
+A model that beats additive_means in the cold rows has learned something about interaction; one that does not has only memorised averages.

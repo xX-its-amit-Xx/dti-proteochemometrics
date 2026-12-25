@@ -1,0 +1,5 @@
+ecfp|esm35m  Spearman 0.419 [0.390, 0.453]  over 5 folds
+stack_nnls   Spearman 0.450 [0.410, 0.490]  over 5 folds
+stack_mean   Spearman 0.458 [0.422, 0.494]  over 5 folds
+paired difference stack - single: +0.031 [+0.019, +0.044]
+mean stack weights: {'ecfp|esm35m': 0.06, 'rdkit|esm35m': 0.19, 'smiles|esm35m': 0.23, 'graph|esm35m': 0.18, 'ecfp|esm150m': 0.1, 'ecfp|aac': 0.17}

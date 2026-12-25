@@ -1,0 +1,14 @@
+# versions the published numbers were produced with (Python 3.14.2, Windows, CPU only)
+numpy>=2.0
+scipy>=1.13
+pandas>=3.0
+pyarrow
+scikit-learn==1.9.1
+lightgbm==4.7.0
+rdkit==2026.3.6
+torch==2.14.0
+transformers==5.20.1
+biopython
+matplotlib
+pytest
+# optional, NOT installed in the reference run (documented as "not run"): selfies, sentencepiece (ProtT5), torch_geometric

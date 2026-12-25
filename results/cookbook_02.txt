@@ -1,0 +1,9 @@
+compound CC12C(C(CC(O1)N3C4=CC=CC=C4C5=C6C(=C7C8=CC=CC=C8N2C7=C53)CNC6=O)NC)OC
+Spearman(predicted, measured) over 442 kinases: 0.708
+(most Davis values sit at the assay ceiling pKd=5, so look at the top of the ranking)
+     kinase  predicted_pKd  measured_pKd
+FLT3(K663Q)           7.75          8.48
+       FLT3           7.75          8.54
+FLT3(D835H)           7.75          8.68
+FLT3(R834Q)           7.75          9.66
+FLT3(D835Y)           7.75          8.60

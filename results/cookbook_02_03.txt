@@ -1,0 +1,21 @@
+compound C1CNCCC1NC(=O)C2=C(C=NN2)NC(=O)C3=C(C=CC=C3Cl)Cl
+Spearman(predicted, measured) over 442 kinases: -0.088
+(most Davis values sit at the assay ceiling pKd=5, so look at the top of the ranking)
+      kinase  predicted_pKd  measured_pKd
+      PDGFRB           6.78           5.0
+ ABL1(H396P)           6.69           5.0
+        YSK4           6.61           5.0
+ ABL1(Q252H)           6.59           5.0
+        DDR1           6.55           5.0
+ ABL1(E255K)           6.54           5.0
+         LCK           6.54           5.0
+ ABL1(M351T)           6.54           5.0
+ABL1(Q252H)p           6.53           5.0
+ABL1(T315I)p           6.52           5.0
+       ABL1p           6.49           5.0
+ABL1(H396P)p           6.48           5.0
+CDK2: 279 scanned residues, 20 annotated (UniProt binding/active site)
+top 15 by d_aff: E195 C191 W167 E257 E73 Y159 K56 M1 L255 W187 K273 E138 K65 F193 E162   (0/15 annotated; * = annotated)
+top 15 by d_emb: Y180 W167 E51 W227 F4 E195 W187 F203 D145* K129* Q211 F216 D185 H60 R274   (2/15 annotated; * = annotated)
+top 15 by llr: L128 L134 N132* F4 F146 D185 D127* L267 D145* E51 Y168 K33* R274 K129* E172   (5/15 annotated; * = annotated)
+base rate of annotated residues: 0.072  (a random top-15 would hit about 1.1)

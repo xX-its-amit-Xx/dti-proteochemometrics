@@ -1,0 +1,11 @@
+subset,n,spearman,abs_spearman
+all pairs where neither side is at the ceiling,619,-0.009383084616214636,0.10472638152791797
+gene BRAF,19,0.4789473684210526,0.0456140350877193
+gene EGFR,136,-0.10040385780828685,0.215262661591679
+gene FLT3,193,0.019591011297945937,0.0379961306169094
+gene KIT,190,0.028319588918678782,0.08256260352815838
+gene LRRK2,23,0.35375494071146246,0.18379446640316205
+gene MET,54,-0.03659512837990344,-0.2576525757497577
+per-mutant mean |shift| (mutants with >=5 usable compounds),19,0.5456140350877193,
+per-mutant mean |shift|: within-gene permutation p (one-sided; genes with >= 2 mutants carry the information),19,0.0016,
+sign agreement where |measured shift| > 0.5 pKd,222,0.4774774774774775,
